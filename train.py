@@ -3,24 +3,50 @@ import pickle
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error, root_mean_squared_error
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupShuffleSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-from data import NUM_COLS, load_data
+from data import S3_BUCKET, S3_KEY, read_s3_csv
 
 
 MODEL_PATH = Path(os.getenv("MODEL_PATH", "artifacts/model.pkl"))
+NUM_COLS = [
+    "latitude", "longitude", "accommodates", "bathrooms",
+    "bedrooms", "beds", "minimum_nights",
+]
+CAT_COLS = ["neighbourhood_cleansed", "property_type", "room_type"]
+
+
+def split_data(df):
+    df = df.copy()
+    df["price"] = pd.to_numeric(df["price"], errors="coerce")
+    for col in NUM_COLS:
+        df[col] = pd.to_numeric(df[col], errors="coerce")
+
+    df = df.dropna(subset=["price", "listing_id"])
+    df = df[df["price"] > 0]
+    x = df[NUM_COLS + CAT_COLS]
+    y = df["price"]
+
+    splitter = GroupShuffleSplit(n_splits=1, test_size=0.2, random_state=42)
+    train_idx, test_idx = next(splitter.split(x, y, groups=df["listing_id"]))
+    return x.iloc[train_idx], x.iloc[test_idx], y.iloc[train_idx], y.iloc[test_idx]
 
 
 def make_prep():
+    cat_prep = Pipeline([
+        ("fill", SimpleImputer(strategy="most_frequent")),
+        ("onehot", OneHotEncoder(handle_unknown="ignore")),
+    ])
     return ColumnTransformer([
         ("num", SimpleImputer(strategy="median"), NUM_COLS),
-        ("cat", OneHotEncoder(handle_unknown="ignore"), ["sex"]),
+        ("cat", cat_prep, CAT_COLS),
     ])
 
 
@@ -50,12 +76,8 @@ def save_model(model):
 
 
 def main():
-    df = load_data()
-    x = df.drop(columns="rings")
-    y = df["rings"]
-    x_train, x_test, y_train, y_test = train_test_split(
-        x, y, test_size=0.2, random_state=42
-    )
+    df = read_s3_csv(S3_BUCKET, S3_KEY)
+    x_train, x_test, y_train, y_test = split_data(df)
     model = make_pipeline()
     model.fit(x_train, y_train)
     pred = model.predict(x_test)
