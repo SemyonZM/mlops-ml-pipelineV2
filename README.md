@@ -17,3 +17,8 @@ CSV читается напрямую из Yandex Object Storage с помощь
 - `api.py` — FastAPI с ручкой `POST /predict`.
 - `Dockerfile.train`, `Dockerfile.api` и `compose.yaml` — запуск в контейнерах.
 
+## ДЗ2. MLflow
+
+В 03_mlflow.ipynb сравниваю два случайных леса по MAE и RMSE. В обоих по 100 деревьев, глубина 12 и 8.
+
+

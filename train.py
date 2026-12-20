@@ -50,10 +50,13 @@ def make_prep():
     ])
 
 
-def make_pipeline():
+def make_pipeline(n_estimators=100, max_depth=12):
+    model = RandomForestRegressor(
+        n_estimators=n_estimators, max_depth=max_depth, random_state=42
+    )
     return Pipeline([
         ("prep", make_prep()),
-        ("model", RandomForestRegressor(n_estimators=100, max_depth=12, random_state=42)),
+        ("model", model),
     ])
 
 
